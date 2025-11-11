@@ -1,0 +1,5 @@
+flask==3.0.3
+pandas==2.2.2
+transformers==4.43.3
+torch>=2.0.0
+plotly==5.22.0

@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Scrapy</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+
+  <!-- Bootstrap + Font Awesome + Chart.js -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.3.0/dist/chart.umd.min.js"></script>
+
+  <style>
+    :root {
+      --bg-light: #f7f8fb;
+      --card-shadow: 0 10px 25px rgba(0,0,0,0.05);
+    }
+    body { background: var(--bg-light); transition: background .25s,color .25s; }
+    body.dark-mode { background: #0f1115; color: #e8e8e8; }
+    .sidebar { background: #212529; min-height: 100vh; padding: 1rem; }
+    .sidebar .nav-link { color: #e9ecef; border-radius: .5rem; margin-bottom: .25rem; display:flex; gap:.6rem; align-items:center; }
+    .sidebar .nav-link.active { background: #343a40; }
+    .shadow-soft { box-shadow: var(--card-shadow); }
+    .card h6 { letter-spacing:.02rem; }
+    .favicon { width:16px; height:16px; vertical-align:-3px; margin-right:6px; }
+    .content-section { display:none; }
+    .content-section.active { display:block; }
+    .chart-wrap { width:100%; height:380px; }
+    .kpi-number { font-size:1.6rem; font-weight:600; }
+  </style>
+</head>
+<body>
+  <div class="container-fluid">
+    <div class="row g-0">
+      <!-- Sidebar -->
+      <aside class="col-lg-2 d-none d-lg-block sidebar">
+        <h5 class="text-white mb-3"><i class="fa-solid fa-gauge-high me-2"></i>Scrapy</h5>
+
+        <nav id="sideNav" class="nav flex-column">
+          <a class="nav-link active" role="button" data-target="overview"><i class="fa-solid fa-house"></i> Overview</a>
+          <a class="nav-link" role="button" data-target="productiveSection"><i class="fa-solid fa-check-circle"></i> Productive vs Unproductive</a>
+          <a class="nav-link" role="button" data-target="trendSection"><i class="fa-solid fa-chart-line"></i> Overall Trend</a>
+          <a class="nav-link" role="button" data-target="topSitesSection"><i class="fa-solid fa-globe"></i> Top Sites</a>
+
+          <div class="dropdown mt-3">
+            <a class="dropdown-toggle nav-link" data-bs-toggle="dropdown" role="button" aria-expanded="false">
+              <i class="fa-solid fa-gear"></i> Settings
+            </a>
+            <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="#" id="setLight">☀️ Light mode</a></li>
+              <li><a class="dropdown-item" href="#" id="setDark">🌙 Dark mode</a></li>
+            </ul>
+          </div>
+        </nav>
+      </aside>
+
+      <!-- Main -->
+      <main class="col-lg-10 p-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h3 class="mb-0">Live Dashboard</h3>
+          
+        </div>
+
+        <!-- OVERVIEW (default) -->
+        <section id="overview" class="content-section active">
+          <div class="row g-2 mb-2">
+            <div class="col-md-4">
+              <div class="card shadow-soft">
+                <div class="card-body">
+                  <h6 class="mb-2"><i class="fa-solid fa-laptop-code me-2"></i>Productive Time</h6>
+                  <div class="kpi-number" id="prodTime">{{ productive_time | default(0) }}</div>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="card shadow-soft">
+                <div class="card-body">
+                  <h6 class="mb-2"><i class="fa-solid fa-tv me-2"></i>Unproductive Time</h6>
+                  <div class="kpi-number" id="unprodTime">{{ unproductive_time | default(0) }}</div>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="card shadow-soft">
+                <div class="card-body">
+                  <h6 class="mb-2"><i class="fa-solid fa-star-half-stroke me-2"></i>Productive Share</h6>
+                  <div class="d-flex align-items-center gap-3">
+                    <div id="prodPct" class="kpi-number">0%</div>
+                    <div class="progress w-50"><div id="scoreBar" class="progress-bar" style="width:0%"></div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Charts row -->
+          <div class="row g-3">
+            <div class="col-lg-6">
+              <div class="card shadow-soft">
+                <div class="card-header"><i class="fa-solid fa-chart-pie me-2"></i>Productive vs Unproductive</div>
+                <div class="card-body">
+                  <div class="chart-wrap"><canvas id="overallPie"></canvas></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-lg-6">
+              <div class="card shadow-soft">
+                <div class="card-header"><i class="fa-solid fa-chart-line me-2"></i>Overall Daily Trend</div>
+                <div class="card-body">
+                  <div class="chart-wrap"><canvas id="dailyTrend"></canvas></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card shadow-soft mt-3">
+            <div class="card-header"><i class="fa-solid fa-ranking-star me-2"></i>Top Sites</div>
+            <div class="card-body table-responsive">
+              <table class="table table-hover align-middle" id="topSitesTableOverview">
+                <thead class="table-dark"><tr><th>Domain</th><th>Time (sec)</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Productive vs Unproductive only -->
+        <section id="productiveSection" class="content-section">
+          <div class="card shadow-soft">
+            <div class="card-header"><i class="fa-solid fa-check-circle me-2"></i>Productive vs Unproductive</div>
+            <div class="card-body">
+              <div class="chart-wrap"><canvas id="productivePieSolo"></canvas></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Trend only -->
+        <section id="trendSection" class="content-section">
+          <div class="card shadow-soft">
+            <div class="card-header"><i class="fa-solid fa-chart-line me-2"></i>Overall Daily Trend</div>
+            <div class="card-body">
+              <div class="chart-wrap"><canvas id="dailyTrendSolo"></canvas></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Top sites only -->
+        <section id="topSitesSection" class="content-section">
+          <div class="card shadow-soft">
+            <div class="card-header"><i class="fa-solid fa-globe me-2"></i>Top Sites</div>
+            <div class="card-body table-responsive">
+              <table class="table table-hover align-middle" id="topSitesTableSolo">
+                <thead class="table-dark"><tr><th>Domain</th><th>Time (sec)</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Bootstrap JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+  <script>
+  // --- Initial values from server (safe defaults) ---
+  const INIT_PRODUCTIVE = {{ productive_time | default(0) | tojson }};
+  const INIT_UNPRODUCTIVE = {{ unproductive_time | default(0) | tojson }};
+  const INIT_DAILY_LABELS = {{ daily_labels | default([]) | tojson }};
+  const INIT_DAILY_VALUES = {{ daily_values | default([]) | tojson }};
+  const INIT_TOP_SITES = {{ top_sites | default([]) | tojson }};
+  const INIT_TOP_VALUES = {{ top_values | default([]) | tojson }};
+
+  // Chart instances
+  let overallPieChart = null, productivePieSolo = null;
+  let dailyTrendChart = null, dailyTrendSolo = null;
+  // no bar chart for overview (table used); you can add if desired
+
+  // --- Theme ---
+  function applyTheme(theme) {
+    if (theme === 'dark') document.body.classList.add('dark-mode');
+    else document.body.classList.remove('dark-mode');
+    localStorage.setItem('pt_theme', theme);
+  }
+  document.getElementById('setLight').addEventListener('click', (e)=>{ e.preventDefault(); applyTheme('light'); });
+  document.getElementById('setDark').addEventListener('click', (e)=>{ e.preventDefault(); applyTheme('dark'); });
+
+  // Restore theme on load
+  document.addEventListener('DOMContentLoaded', () => {
+    const t = localStorage.getItem('pt_theme') || 'light';
+    applyTheme(t);
+  });
+
+  // --- Sidebar navigation ---
+  document.querySelectorAll('#sideNav .nav-link').forEach(link => {
+    link.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      const target = link.getAttribute('data-target');
+      // highlight
+      document.querySelectorAll('#sideNav .nav-link').forEach(l => l.classList.remove('active'));
+      link.classList.add('active');
+      // show/hide sections
+      document.querySelectorAll('.content-section').forEach(s => s.classList.remove('active'));
+      if (target === 'overview') document.getElementById('overview').classList.add('active');
+      else document.getElementById(target).classList.add('active');
+      // small delay then resize charts
+      setTimeout(() => { resizeAllCharts(); }, 120);
+    });
+  });
+
+  // --- Render helpers ---
+  function renderOverviewPie(prod, unprod) {
+    const ctx = document.getElementById('overallPie').getContext('2d');
+    const data = { labels:['Productive','Unproductive'], datasets:[{ data:[prod,unprod], backgroundColor:['#28a745','#dc3545'] }]};
+    if (overallPieChart) overallPieChart.destroy();
+    overallPieChart = new Chart(ctx, { type:'pie', data, options:{ responsive:true }});
+
+    // solo
+    const ctxSolo = document.getElementById('productivePieSolo').getContext('2d');
+    if (productivePieSolo) productivePieSolo.destroy();
+    productivePieSolo = new Chart(ctxSolo, { type:'pie', data, options:{ responsive:true }});
+
+    // KPI update
+    const total = (prod||0) + (unprod||0);
+    const pct = total ? Math.round((prod/total)*10000)/100 : 0;
+    document.getElementById('prodPct').textContent = (pct.toFixed ? pct.toFixed(2) : pct) + '%';
+    document.getElementById('scoreBar').style.width = pct + '%';
+    document.getElementById('prodTime').textContent = Math.round(prod || 0);
+    document.getElementById('unprodTime').textContent = Math.round(unprod || 0);
+  }
+
+  function renderDailyTrend(labels, values) {
+    const data = { labels: labels.length ? labels : ['No data'], datasets: [{ label: 'Seconds', data: values.length ? values : [0], borderColor:'#0d6efd', fill:false, tension:0.2 }]};
+    const ctx = document.getElementById('dailyTrend').getContext('2d');
+    if (dailyTrendChart) dailyTrendChart.destroy();
+    dailyTrendChart = new Chart(ctx, { type:'line', data, options:{ responsive:true, scales:{ y:{ beginAtZero:true } } }});
+
+    const ctxSolo = document.getElementById('dailyTrendSolo').getContext('2d');
+    if (dailyTrendSolo) dailyTrendSolo.destroy();
+    dailyTrendSolo = new Chart(ctxSolo, { type:'line', data, options:{ responsive:true, scales:{ y:{ beginAtZero:true } } }});
+  }
+
+  function renderTopSites(domains, values) {
+    // overview table
+    const tbody = document.querySelector('#topSitesTableOverview tbody');
+    tbody.innerHTML = '';
+    for (let i=0;i<domains.length;i++){
+      const d = domains[i] || '(unknown)';
+      const v = Math.round(values[i] || 0);
+      const tr = document.createElement('tr');
+      const ico = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}`;
+      tr.innerHTML = `<td><img class="favicon" src="${ico}" alt=""> ${d}</td><td>${v}</td>`;
+      tbody.appendChild(tr);
+    }
+    // solo table
+    const tbodySolo = document.querySelector('#topSitesTableSolo tbody');
+    if (tbodySolo) tbodySolo.innerHTML = tbody.innerHTML;
+  }
+
+  function resizeAllCharts() {
+    [overallPieChart, productivePieSolo, dailyTrendChart, dailyTrendSolo].forEach(c => {
+      if (c && c.canvas) try { c.resize(); } catch(e) {}
+    });
+  }
+
+  // --- Initial render using Jinja-provided values ---
+  function initialRenderFromServer() {
+    renderOverviewPie(INIT_PRODUCTIVE, INIT_UNPRODUCTIVE);
+    renderDailyTrend(INIT_DAILY_LABELS, INIT_DAILY_VALUES);
+    renderTopSites(INIT_TOP_SITES, INIT_TOP_VALUES);
+  }
+
+  // --- Periodic refresh from APIs ---
+  async function refreshFromApi() {
+    try {
+      const [pieRes, trendRes, topRes] = await Promise.all([
+        fetch('/api/overall_pie').then(r => r.json()),
+        fetch('/api/daily_trend').then(r => r.json()),
+        fetch('/api/top_sites').then(r => r.json())
+      ]);
+
+      // pie: expect {"labels": ["Productive","Unproductive"], "values":[...]}
+      let prod = 0, unp = 0;
+      if (pieRes && Array.isArray(pieRes.labels) && Array.isArray(pieRes.values)) {
+        for (let i=0;i<pieRes.labels.length;i++){
+          const lbl = String(pieRes.labels[i]).toLowerCase();
+          if (lbl.includes('product')) prod = Number(pieRes.values[i] || 0);
+          else if (lbl.includes('unproduct') || lbl.includes('unproductive')) unp = Number(pieRes.values[i] || 0);
+        }
+      } else if (pieRes && Array.isArray(pieRes.values) && pieRes.values.length >= 2) {
+        prod = Number(pieRes.values[0]); unp = Number(pieRes.values[1]);
+      }
+      renderOverviewPie(prod, unp);
+
+      // trend
+      if (trendRes && Array.isArray(trendRes.labels) && Array.isArray(trendRes.values)) {
+        renderDailyTrend(trendRes.labels, trendRes.values);
+      }
+
+      // top sites
+      if (topRes && Array.isArray(topRes.labels) && Array.isArray(topRes.values)) {
+        renderTopSites(topRes.labels, topRes.values);
+      }
+    } catch (err) {
+      console.error('refresh error', err);
+    }
+  }
+
+  // Boot sequence: set INITS then initial render then periodic refresh
+  (function boot(){
+    // initialize global INITS from template
+    window.INIT_PRODUCTIVE = INIT_PRODUCTIVE;
+    window.INIT_UNPRODUCTIVE = INIT_UNPRODUCTIVE;
+    window.INIT_DAILY_LABELS = INIT_DAILY_LABELS;
+    window.INIT_DAILY_VALUES = INIT_DAILY_VALUES;
+    window.INIT_TOP_SITES = INIT_TOP_SITES;
+    window.INIT_TOP_VALUES = INIT_TOP_VALUES;
+
+    // initial draw
+    initialRenderFromServer();
+
+    // periodic refresh
+    
+  })();
+  </script>
+
+  <!-- Provide Jinja values as JS constants (safe, with defaults) -->
+  <script>
+    const INIT_PRODUCTIVE = {{ productive_time | default(0) | tojson }};
+    const INIT_UNPRODUCTIVE = {{ unproductive_time | default(0) | tojson }};
+    const INIT_DAILY_LABELS = {{ daily_labels | default([]) | tojson }};
+    const INIT_DAILY_VALUES = {{ daily_values | default([]) | tojson }};
+    const INIT_TOP_SITES = {{ top_sites | default([]) | tojson }};
+    const INIT_TOP_VALUES = {{ top_values | default([]) | tojson }};
+  </script>
+</body>
+</html>
